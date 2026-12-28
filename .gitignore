@@ -2,3 +2,5 @@ data.db*
 *.db
 .ruv-swarm/
 node_modules/
+*.log
+*.err
