@@ -1,0 +1,10 @@
+# Без диска (free plan): база пересідається при кожному рестарті. Для постійних даних: plan: starter + блок disk.
+services:
+  - type: web
+    name: mini-crm
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/me
+    envVars:
+      - key: DB_PATH
+        value: /data/data.db
