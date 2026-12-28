@@ -41,6 +41,7 @@ payments(id, invoice_id, amount, paid_at)
 - `GET /api/invoices/:id` → `Invoice` з `payments:[{id,amount,paid_at}]`
 - `POST /api/invoices/:id/payments {amount,paid_at?}` → Invoice, 201
 - `GET /api/debtors?manager_id=` → `[{invoice_id,client_id,client_name,manager_id,manager_name,amount,paid,remaining,due_date,days_overdue}]`, сортування за days_overdue спадно. Менеджер завжди бачить лише своїх (manager_id ігнорується).
+- `GET /api/invoices?status=&client_id=&manager_id=` → `[Invoice]` (client_name, manager_id, manager_name, amount, paid, remaining, status, due_date, created_at), created_at спадно, потім id спадно; без пагінації. Менеджер — лише свої (manager_id ігнорується, чужий client_id → `[]`); хибні фільтри → 400.
 Invoice = `{id,client_id,client_name,manager_id,manager_name,amount,paid,remaining,status,due_date,created_at}`.
 
 ## Сід (створюється при першому старті, якщо БД порожня)

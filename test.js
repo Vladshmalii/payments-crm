@@ -122,6 +122,26 @@ async function main() {
   assert.equal(pD.length + (await call(o.sid, 'GET', '/api/debtors?manager_id=' + a.j.user.id)).j.length, all.length);
   assert.equal((await call(o.sid, 'GET', '/api/debtors?manager_id=x')).s, 400);
 
+  // список рахунків
+  const oI = (await call(o.sid, 'GET', '/api/invoices')).j, aI = (await call(a.sid, 'GET', '/api/invoices')).j;
+  assert.ok(aI.length && aI.length < oI.length && aI.every(x => x.manager_id === a.j.user.id));
+  assert.ok(oI.some(x => x.manager_id === p.j.user.id) && oI.some(x => x.manager_id === a.j.user.id));
+  assert.ok(oI.every((x, k) => k === 0 || oI[k - 1].created_at > x.created_at || (oI[k - 1].created_at === x.created_at && oI[k - 1].id > x.id)));
+  assert.ok('client_name' in oI[0] && 'remaining' in oI[0] && 'manager_name' in oI[0]);
+  const oPaid = (await call(o.sid, 'GET', '/api/invoices?status=paid')).j;
+  assert.ok(oPaid.length && oPaid.every(x => x.status === 'paid') && oPaid.length < oI.length);
+  const oP = (await call(o.sid, 'GET', '/api/invoices?manager_id=' + p.j.user.id)).j;
+  assert.ok(oP.length && oP.every(x => x.manager_id === p.j.user.id));
+  assert.equal(oP.length + (await call(o.sid, 'GET', '/api/invoices?manager_id=' + a.j.user.id)).j.length, oI.length);
+  assert.deepEqual((await call(a.sid, 'GET', '/api/invoices?manager_id=' + p.j.user.id)).j, aI); // менеджер: ігнорується
+  const foreignCl = oI.find(x => x.manager_id === p.j.user.id).client_id;
+  assert.deepEqual((await call(a.sid, 'GET', '/api/invoices?client_id=' + foreignCl)).j, []);
+  assert.ok((await call(o.sid, 'GET', '/api/invoices?client_id=' + foreignCl)).j.every(x => x.client_id === foreignCl));
+  assert.equal((await call(null, 'GET', '/api/invoices')).s, 401);
+  assert.equal((await call(o.sid, 'GET', '/api/invoices?status=bad')).s, 400);
+  assert.equal((await call(o.sid, 'GET', '/api/invoices?client_id=x')).s, 400);
+  assert.equal((await call(o.sid, 'GET', '/api/invoices?manager_id=x')).s, 400);
+
   // сума клієнта виключає refund; тіло >100 КБ; статика
   assert.equal((await call(a.sid, 'POST', '/api/clients', { name: 'x'.repeat(120000) })).s, 413);
   r = await fetch(base + '/');

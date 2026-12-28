@@ -166,6 +166,17 @@ async function api(req, res, u) {
     }
   }
 
+  if (M === 'GET' && p === '/api/invoices') {
+    const q = k => u.searchParams.get(k) || null;
+    const st = q('status'), cl = q('client_id'), mq = q('manager_id');
+    if (st && !['issued', 'waiting', 'partial', 'paid', 'refund'].includes(st)) fail(400, 'Невідомий статус');
+    if (cl && !/^\d{1,15}$/.test(cl)) fail(400, 'Некоректний client_id');
+    let mid = scope;
+    if (scope === null && mq) { if (!/^\d{1,15}$/.test(mq)) fail(400, 'Некоректний manager_id'); mid = +mq; }
+    const rows = db.prepare(INV + ' WHERE (? IS NULL OR c.manager_id=?) AND (? IS NULL OR i.status=?) AND (? IS NULL OR i.client_id=?) ORDER BY i.created_at DESC, i.id DESC')
+      .all(mid, mid, st, st, cl && +cl, cl && +cl);
+    return send(res, 200, rows.map(fmtInv));
+  }
   if (M === 'POST' && p === '/api/invoices') {
     const b = await body();
     if (!Number.isInteger(b.client_id)) fail(400, 'Вкажіть клієнта');
