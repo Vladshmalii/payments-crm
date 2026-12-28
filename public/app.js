@@ -3,11 +3,11 @@
 
 const main = document.getElementById('main');
 const STATUS = {
-  issued: ['Виставлено', '○'],
-  waiting: ['Очікуємо', '◔'],
-  partial: ['Частково оплачено', '◑'],
-  paid: ['Оплачено', '●'],
-  refund: ['Повернення', '↺'],
+  issued: 'Виставлено',
+  waiting: 'Очікуємо',
+  partial: 'Частково оплачено',
+  paid: 'Оплачено',
+  refund: 'Повернення',
 };
 const STATUS_ORDER = Object.keys(STATUS);
 const STATUS_HELP = {
@@ -36,18 +36,12 @@ function h(tag, attrs, ...kids) {
 }
 
 const ICONS = {
-  plus: 'M12 5v14M5 12h14',
+  filter: 'M3 6h18M7 12h10M10 18h4',
   search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16M21 21l-4.3-4.3',
   back: 'M15 18l-6-6 6-6',
   fwd: 'M9 18l6-6-6-6',
   x: 'M18 6 6 18M6 6l12 12',
   phone: 'M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z',
-  check: 'M20 6 9 17l-5-5',
-  logo: 'M6 8h12M6 12h12M6 16h7',
-  user: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8',
-  info: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20M12 16v-4M12 8h.01',
-  alert: 'M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0',
-  file: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5',
 };
 function icon(name) {
   const NS = 'http://www.w3.org/2000/svg';
@@ -63,12 +57,7 @@ function icon(name) {
 
 const moneyFmt = new Intl.NumberFormat('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const money = (kop) => moneyFmt.format(kop / 100).replace(/\u202f|\u00a0/g, '\u00a0') + '\u00a0₴';
-// Big figure: kopiykas and the currency sign set smaller.
-function moneyBig(kop, attrs) {
-  const s = money(kop), i = s.lastIndexOf(',');
-  return h('span', { class: 'money', ...attrs }, s.slice(0, i), h('span', { class: 'cents' }, s.slice(i)));
-}
-
+const moneyShort = (kop) => money(kop).replace(',00', ''); // summary line only; tables keep kopiykas so digits align
 // "1 234,5" / "1234.50" -> 123450 kopiykas; null when invalid.
 function parseMoney(str) {
   const s = String(str).replace(/[\s\u00a0₴]/g, '').replace(',', '.');
@@ -91,29 +80,19 @@ function plural(n, [one, few, many]) {
 const daysWord = (n) => `${n} ${plural(n, ['день', 'дні', 'днів'])}`;
 const invWord = (n) => plural(n, ['рахунок', 'рахунки', 'рахунків']);
 const telHref = (p) => 'tel:' + p.replace(/[^\d+]/g, '');
-const sevClass = (days) => (days > 30 ? 's3' : days > 7 ? 's2' : 's1');
 const isOpen = (i) => i.remaining > 0 && !['paid', 'refund'].includes(i.status);
 const isOverdue = (i) => isOpen(i) && i.due_date < today();
 const roleNote = () => (me.role === 'owner' ? 'Ви бачите всіх менеджерів.' : 'Ви бачите лише своїх клієнтів і рахунки.');
 
-// Due date in words: "прострочено на 14 днів" / "через 5 днів" / "сьогодні".
+// How urgent the due date is: "27 днів" (overdue) / "строк сьогодні" / "через 5 днів".
 function dueInfo(i) {
-  if (isOverdue(i)) return [`прострочено на ${daysWord(-daysFrom(i.due_date))}`, 'late'];
+  if (isOverdue(i)) return [daysWord(-daysFrom(i.due_date)), 'late'];
   if (!isOpen(i)) return ['', ''];
   const d = daysFrom(i.due_date);
   return [d === 0 ? 'строк сьогодні' : `через ${daysWord(d)}`, d <= 3 ? 'soon' : ''];
 }
 
-function initials(name) {
-  const w = String(name).split(/\s+/).map((x) => x.replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean);
-  return (w.slice(0, 2).map((x) => x[0].toUpperCase()).join('')) || '•';
-}
-const avatar = (name, cls = '') => h('span', { class: 'av ' + cls, 'aria-hidden': 'true' }, initials(name));
-
-function chip(status) {
-  const [label, glyph] = STATUS[status] || [status, '?'];
-  return h('span', { class: `chip s-${status}` }, h('span', { 'aria-hidden': 'true' }, glyph), label);
-}
+const chip = (status) => h('span', { class: `chip s-${status}` }, STATUS[status] || status);
 
 function progress(paid, amount, status) {
   const pct = amount ? Math.min(100, Math.round((paid / amount) * 100)) : 0;
@@ -127,7 +106,7 @@ function progress(paid, amount, status) {
 
 function toast(msg) {
   const t = document.getElementById('toast');
-  t.replaceChildren(icon('check'), h('span', null, msg));
+  t.textContent = msg;
   t.classList.add('on');
   clearTimeout(toast.t);
   toast.t = setTimeout(() => t.classList.remove('on'), 4000);
@@ -195,7 +174,7 @@ function moneyField(label, { max, hint, extra } = {}) {
   const el = h('div', { class: 'field' },
     h('label', { class: 'field-label', for: id }, label),
     extra ? h('span', { class: 'group' }, input, extra) : input,
-    hint && h('p', { class: 'field-hint num', id: id + '-h' }, hint), err);
+    hint && h('p', { class: 'field-hint', id: id + '-h' }, hint), err);
   return { el, input, check };
 }
 
@@ -235,24 +214,22 @@ function confirmDialog(title, text, okLabel) {
 
 const crumbHref = (path) => last[path] || '#' + path;
 
-function header(title, { crumbs, sub, note, actions, lead } = {}) {
+function header(title, { crumbs, note, action } = {}) {
   document.title = `${title} · Облік оплат`;
   return h('div', { class: 'ph' },
     crumbs && h('nav', { class: 'crumbs', 'aria-label': 'Ви тут' },
       h('ol', null, crumbs.map(([href, label]) => h('li', null, h('a', { href }, label))), h('li', { 'aria-current': 'page' }, title))),
     h('div', { class: 'ph-row' },
-      lead || null,
-      h('div', { class: 'ph-text' },
-        h('h1', { tabindex: '-1' }, title),
-        sub && h('p', { class: 'ph-sub' }, sub),
-        note && h('p', { class: 'ph-role' }, icon('user'), note)),
-      actions && h('div', { class: 'ph-actions' }, actions)));
+      h('div', { class: 'ph-text' }, h('h1', { tabindex: '-1' }, title), note && h('p', { class: 'ph-role' }, note)),
+      action));
 }
 
-const kpi = (label, value, note, tone) => h('div', { class: 'kpi' + (tone ? ' ' + tone : '') },
-  h('span', { class: 'kpi-label' }, label), h('span', { class: 'kpi-val' }, value), note && h('span', { class: 'kpi-note' }, note));
+// One summary line per screen: [label, value, class?]
+const summary = (items) => items.map(([label, value, cls]) => h('span', { class: 'kpi ' + (cls || '') }, label + ' ', h('span', { class: 'kpi-val' }, value)));
+const overdueItem = (sum, n) => ['Прострочено', n ? `${moneyShort(sum)} (${n})` : 'немає', n ? 'bad' : ''];
+const sumRest = (list) => list.reduce((s, x) => s + x.remaining, 0);
 
-const empty = (text, ic = 'check', action) => h('div', { class: 'empty' }, h('span', { class: 'empty-ico ' + ic }, icon(ic)), h('p', null, text), action);
+const empty = (text, action) => h('div', { class: 'empty' }, h('p', null, text), action);
 
 function page(...kids) { main.replaceChildren(...kids); }
 
@@ -270,10 +247,15 @@ function writeQuery(params, push) {
 }
 
 // ---------- list engine: search, filters, sort, pagination, all kept in the URL ----------
-// cfg: { label, title?, items, search?: x => text, searchPh, filters: [{key, type: chips|select|toggle, label, options?, test}],
-//        sorts: {key: [label, getter, 'text'|'num'|'date', words?]}, sort: 'key:dir', cols: [[label, sortKey?, cls?]], cls, row, empty, onUpdate? }
+// cfg: { label, title?, items, search?: x => text, searchPh, filters: [{key, type: chips|select|toggle, label, options?, test, more?}],
+//        sorts: {key: [label, getter, 'text'|'num'|'date', words?]}, sort: 'key:dir', cols: [[label, sortKey?, cls?]], cls, row, empty, onUpdate: rows => {} }
 const PER = [10, 25, 50];
 const SORT_WORDS = { text: ['А → Я', 'Я → А'], num: ['спочатку менші', 'спочатку більші'], date: ['спочатку ранні', 'спочатку пізні'] };
+
+// Desktop keeps filters in the toolbar (except `more` ones); narrower screens keep all of them in the filter panel.
+const wide = matchMedia('(min-width: 1024px)');
+let placeFilters = () => {};
+wide.addEventListener('change', () => placeFilters());
 
 function listEngine(cfg) {
   const { items, row, search, cls } = cfg;
@@ -301,7 +283,7 @@ function listEngine(cfg) {
   const sync = [];
 
   // toolbar: built once, never re-rendered, so typing keeps focus and caret
-  const bar = h('div', { class: 'lv-bar' }, cfg.title && h('h2', null, cfg.title));
+  const bar = h('div', { class: 'lv-bar', hidden: !items.length }, cfg.title && h('h2', null, cfg.title));
   let input;
   if (search) {
     input = h('input', { type: 'search', value: st.q, placeholder: cfg.searchPh, 'aria-label': cfg.searchPh, autocomplete: 'off', enterkeyhint: 'search' });
@@ -309,34 +291,24 @@ function listEngine(cfg) {
     input.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => set({ q: input.value }, false), 200); });
     bar.append(h('label', { class: 'search' }, icon('search'), input));
   }
-  for (const f of filters) {
+  const group = (label, el) => h('div', { class: 'fg' }, h('span', { class: 'fg-l', 'aria-hidden': 'true' }, label), el);
+  const controls = filters.map((f) => {
     if (f.type === 'select') {
       const s = h('select', { 'aria-label': f.label, title: f.label, 'data-f': f.key }, f.options.map(([v, l]) => h('option', { value: v }, l)));
-      s.value = st[f.key];
       s.addEventListener('change', () => set({ [f.key]: s.value }));
       sync.push(() => { s.value = st[f.key]; });
-      bar.append(s);
-    } else if (f.type === 'toggle') {
-      const c = h('input', { type: 'checkbox', checked: !!st[f.key], 'data-f': f.key });
+      return group(f.label, s);
+    }
+    if (f.type === 'toggle') {
+      const c = h('input', { type: 'checkbox', 'data-f': f.key });
       c.addEventListener('change', () => set({ [f.key]: c.checked ? '1' : '' }));
       sync.push(() => { c.checked = !!st[f.key]; });
-      bar.append(h('label', { class: 'toggle' }, c, h('span', { class: 'sw', 'aria-hidden': 'true' }), h('span', null, f.label)));
+      return h('label', { class: 'toggle' }, c, f.label);
     }
-  }
-  // phones have no column headers: sorting moves into a select
-  const sortSel = h('select', { class: 'm', 'aria-label': 'Сортування', title: 'Сортування', 'data-sort': '' },
-    Object.entries(sorts).flatMap(([k, [label, , type, words]]) =>
-      ['asc', 'desc'].map((d, i) => h('option', { value: `${k}:${d}` }, `${label}: ${(words || SORT_WORDS[type])[i]}`))));
-  sortSel.addEventListener('change', () => set({ sort: sortSel.value }));
-  const resetAll = () => { if (input) input.value = ''; set(Object.fromEntries([['q', ''], ...filters.map((f) => [f.key, ''])])); };
-  const reset = h('button', { type: 'button', class: 'btn ghost', 'data-act': 'reset', onclick: resetAll }, icon('x'), 'Скинути фільтри');
-  bar.append(sortSel, reset);
-
-  // chip filters with counts; a chip's count ignores its own filter but respects all others
-  const chipRows = filters.filter((f) => f.type === 'chips').map((f) => {
+    // segmented bar with counts; a count ignores its own filter but respects all others
     const btns = f.options.map(([v, l]) => {
-      const n = h('span', { class: 'n num' });
-      return { v, n, b: h('button', { type: 'button', class: 'fchip', 'data-v': v, onclick: () => set({ [f.key]: v }) }, h('span', null, l, n)) };
+      const n = h('span', { class: 'n' });
+      return { v, n, b: h('button', { type: 'button', class: 'fchip', 'data-v': v, onclick: () => set({ [f.key]: v }) }, l, n) };
     });
     sync.push(() => {
       const base = items.filter((x) => match(x, f.key));
@@ -347,8 +319,44 @@ function listEngine(cfg) {
         b.setAttribute('aria-pressed', String(st[f.key] === v));
       }
     });
-    return h('div', { class: 'chips', role: 'group', 'aria-label': f.label, 'data-f': f.key }, btns.map((x) => x.b));
+    return group(f.label, h('div', { class: 'chips', role: 'group', 'aria-label': f.label, 'data-f': f.key }, btns.map((x) => x.b)));
   });
+  // two-line rows have no column headers: sorting lives in the panel too
+  const sortSel = h('select', { 'aria-label': 'Сортування', 'data-sort': '' },
+    Object.entries(sorts).flatMap(([k, [label, , type, words]]) =>
+      ['asc', 'desc'].map((d, i) => h('option', { value: `${k}:${d}` }, `${label}: ${(words || SORT_WORDS[type])[i]}`))));
+  sortSel.addEventListener('change', () => set({ sort: sortSel.value }));
+  const sortGroup = group('Сортування', sortSel);
+
+  const resetAll = () => { if (input) input.value = ''; set(Object.fromEntries([['q', ''], ...filters.map((f) => [f.key, ''])])); };
+  const reset = h('button', { type: 'button', class: 'btn ghost', 'data-act': 'reset', title: 'Скинути фільтри', onclick: resetAll }, icon('x'), 'Скинути');
+  const show = h('button', { type: 'button', class: 'btn primary', onclick: () => panel.close() });
+  const btns = h('div', { class: 'fbtns' }, show);
+  const fields = h('div', { class: 'stack' });
+  const panel = h('dialog', { class: 'fpanel', 'aria-label': 'Фільтри й сортування' }, fields);
+  panel.addEventListener('click', (e) => { // outside the box = backdrop; clicks on native select options report 0,0
+    const r = panel.getBoundingClientRect();
+    if (e.target === panel && (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right)) panel.close();
+  });
+  const badge = h('span', { class: 'n' });
+  const opener = h('button', {
+    type: 'button', class: 'btn secondary fopen', 'data-act': 'filters', 'aria-haspopup': 'dialog',
+    onclick: () => {
+      const r = opener.getBoundingClientRect();
+      panel.style.top = r.bottom + scrollY + 4 + 'px';
+      panel.style.right = document.documentElement.clientWidth - r.right + 'px';
+      panel.showModal();
+    },
+  }, icon('filter'), 'Фільтри', badge);
+  const inPanel = (f) => !wide.matches || f.more;
+  const place = () => {
+    if (panel.open) panel.close();
+    controls.forEach((c, i) => (inPanel(filters[i]) ? fields : bar).append(c));
+    fields.append(sortGroup, btns);
+    if (wide.matches) bar.append(opener, reset); else { bar.append(opener); btns.prepend(reset); }
+    opener.hidden = !filters.some(inPanel);
+  };
+  place();
 
   // sortable column headers
   const head = h('div', { class: 'dt-head ' + cls, role: 'row' }, cfg.cols.filter(Boolean).map(([label, key, c]) => {
@@ -381,18 +389,18 @@ function listEngine(cfg) {
   };
 
   // footer: counter, pager, page size
-  const count = h('p', { class: 'lv-count num', role: 'status' });
+  const count = h('p', { class: 'lv-count', role: 'status' });
   const go = (p) => { set({ page: p }); if (root.getBoundingClientRect().top < 0) root.scrollIntoView({ block: 'start' }); };
-  const prev = h('button', { type: 'button', class: 'btn secondary', 'data-act': 'prev', onclick: () => go(st.page - 1) }, icon('back'), h('span', null, 'Назад'));
-  const next = h('button', { type: 'button', class: 'btn secondary', 'data-act': 'next', onclick: () => go(st.page + 1) }, h('span', null, 'Далі'), icon('fwd'));
-  const pageInfo = h('span', { class: 'muted num' });
+  const prev = h('button', { type: 'button', class: 'btn secondary', 'data-act': 'prev', 'aria-label': 'Попередня сторінка', onclick: () => go(st.page - 1) }, icon('back'), h('span', null, 'Назад'));
+  const next = h('button', { type: 'button', class: 'btn secondary', 'data-act': 'next', 'aria-label': 'Наступна сторінка', onclick: () => go(st.page + 1) }, h('span', null, 'Далі'), icon('fwd'));
+  const pageInfo = h('span');
   const pager = h('div', { class: 'pager' }, prev, pageInfo, next);
-  const per = h('select', { 'aria-label': 'Рядків на сторінці', title: 'Рядків на сторінці' }, PER.map((n) => h('option', { value: n }, `По ${n} на сторінці`)));
+  const per = h('select', { 'aria-label': 'Рядків на сторінці', title: 'Рядків на сторінці' }, PER.map((n) => h('option', { value: n }, `По ${n}`)));
   per.value = String(st.per);
   per.addEventListener('change', () => set({ per: +per.value }));
   const foot = h('div', { class: 'lv-foot' }, count, pager, per);
 
-  const root = h('section', { class: 'panel lv', 'aria-label': cfg.label }, bar, chipRows, table, emptyBox, foot);
+  const root = h('section', { class: 'panel lv', 'aria-label': cfg.label }, bar, panel, table, emptyBox, foot);
 
   function update(push) {
     const [k, d] = st.sort.split(':'), [, get, type] = sorts[k], dir = d === 'asc' ? 1 : -1;
@@ -407,18 +415,22 @@ function listEngine(cfg) {
     sortSel.value = st.sort;
     const active = !!st.q.trim() || filters.some((f) => st[f.key]);
     reset.hidden = !active;
+    const n = filters.filter((f) => inPanel(f) && st[f.key]).length;
+    badge.textContent = String(n);
+    badge.hidden = !n;
+    show.textContent = `Показати (${rows.length})`;
     table.hidden = foot.hidden = !rows.length;
     list.replaceChildren(...slice.map(rowEl));
     emptyBox.replaceChildren(rows.length ? '' : items.length
-      ? empty('Нічого не знайдено за цими фільтрами.', 'search', h('button', { type: 'button', class: 'btn secondary', onclick: resetAll }, 'Скинути фільтри'))
-      : empty(...cfg.empty));
+      ? empty('Нічого не знайдено за цими фільтрами.', h('button', { type: 'button', class: 'btn secondary', onclick: resetAll }, 'Скинути фільтри'))
+      : empty(cfg.empty));
     count.textContent = `Показано ${from + 1}–${from + slice.length} з ${rows.length}`;
     pager.hidden = pages < 2;
     pageInfo.textContent = `${st.page} / ${pages}`;
     prev.disabled = st.page <= 1;
     next.disabled = st.page >= pages;
     per.hidden = rows.length <= PER[0] && st.per === PER[0];
-    if (cfg.onUpdate) cfg.onUpdate(rows);
+    cfg.onUpdate(rows);
 
     const p = new URLSearchParams();
     if (st.q.trim()) p.set('q', st.q.trim());
@@ -429,6 +441,7 @@ function listEngine(cfg) {
     writeQuery(p, push);
   }
   update(false);
+  placeFilters = () => { place(); update(false); };
   return root;
 }
 
@@ -437,7 +450,7 @@ const mgrFilter = (mgrs) => ({
   options: [['', 'Усі менеджери'], ...mgrs.map((m) => [String(m.id), m.name])],
   test: (x, v) => String(x.manager_id) === v,
 });
-const statusFilter = { key: 'st', type: 'chips', label: 'Статус', options: [['', 'Усі'], ...STATUS_ORDER.map((s) => [s, STATUS[s][0]])], test: (i, v) => i.status === v };
+const statusFilter = { key: 'st', type: 'chips', label: 'Статус', options: [['', 'Усі'], ...STATUS_ORDER.map((s) => [s, STATUS[s]])], test: (i, v) => i.status === v };
 const invSorts = {
   id: ['№', (i) => i.id, 'num', ['спочатку старі', 'спочатку нові']],
   amount: ['Сума', (i) => i.amount, 'num'],
@@ -463,9 +476,7 @@ function showLogin() {
   });
   main.replaceChildren(h('div', { class: 'login-wrap' },
     h('div', { class: 'login card' },
-      h('span', { class: 'logo lg', 'aria-hidden': 'true' }, icon('logo')),
       h('h1', null, 'Облік оплат'),
-      h('p', { class: 'muted' }, 'Рахунки, оплати й боржники вашої команди.'),
       f)));
   f.querySelector('input').focus();
 }
@@ -518,7 +529,7 @@ async function openInvoiceSheet(client) {
     h('div', { class: 'pair' }, mf.el,
       field('Оплатити до', h('input', { name: 'due_date', type: 'date', required: true, value: addDays(7) }))),
     field('Статус', h('select', { name: 'status' },
-      h('option', { value: 'issued' }, STATUS.issued[0]), h('option', { value: 'waiting' }, STATUS.waiting[0]))),
+      h('option', { value: 'issued' }, STATUS.issued), h('option', { value: 'waiting' }, STATUS.waiting))),
   ], 'Виставити рахунок', async (fd) => {
     const clientId = client ? client.id : Number(fd.get('client_id'));
     if (!clientId) throw new ApiError('Оберіть клієнта зі списку.');
@@ -536,20 +547,16 @@ async function openInvoiceSheet(client) {
 async function viewClients() {
   const isOwner = me.role === 'owner';
   const [clients, debtors, mgrs] = await Promise.all([api('GET', '/clients'), api('GET', '/debtors'), isOwner ? managers() : null]);
-  const total = clients.reduce((s, c) => s + c.remaining_total, 0);
-  const overdue = debtors.reduce((s, r) => s + r.remaining, 0);
   const late = new Map();
   for (const r of debtors) late.set(r.client_id, Math.max(late.get(r.client_id) || 0, r.days_overdue));
 
+  const sums = h('p', { class: 'kpis' });
   page(
     header('Клієнти', {
       note: roleNote(),
-      actions: h('button', { type: 'button', class: 'btn primary', 'data-act': 'add-client', onclick: () => openClientSheet(isOwner, mgrs) }, icon('plus'), 'Додати клієнта'),
+      action: h('button', { type: 'button', class: 'btn primary', 'data-act': 'add-client', onclick: () => openClientSheet(isOwner, mgrs) }, 'Додати клієнта'),
     }),
-    h('div', { class: 'kpis' },
-      kpi('Загалом до сплати', moneyBig(total), `${clients.filter((c) => c.remaining_total > 0).length} з ${clients.length} клієнтів мають залишок`),
-      kpi('Прострочено', moneyBig(overdue), debtors.length ? `${debtors.length} ${invWord(debtors.length)} · ${late.size} ${plural(late.size, ['клієнт', 'клієнти', 'клієнтів'])}` : 'Прострочених немає', debtors.length ? 'bad' : ''),
-      kpi('Клієнтів', String(clients.length), isOwner ? `${mgrs.length} ${plural(mgrs.length, ['менеджер', 'менеджери', 'менеджерів'])}` : 'Ваші клієнти')),
+    sums,
     listEngine({
       label: 'Список клієнтів',
       items: clients,
@@ -564,72 +571,84 @@ async function viewClients() {
         mgr: isOwner && ['Менеджер', (c) => c.manager_name, 'text'],
         count: ['Рахунків', (c) => c.invoices_count, 'num'],
         remaining: ['Залишок', (c) => c.remaining_total, 'num'],
+        late: ['Прострочка', (c) => late.get(c.id) || 0, 'num'],
       },
       sort: 'name:asc',
       cls: 'dt-clients' + (isOwner ? ' own' : ''),
-      cols: [['', null], ['Клієнт', 'name'], ['Телефон'], isOwner && ['Менеджер', 'mgr'], ['Рахунків', 'count', 'r'], ['Залишок', 'remaining', 'r']],
-      empty: ['Клієнтів ще немає. Додайте першого кнопкою «Додати клієнта».', 'user'],
+      cols: [['Клієнт', 'name'], ['Телефон'], isOwner && ['Менеджер', 'mgr'], ['Рахунків', 'count', 'r'], ['Залишок', 'remaining', 'r'], ['Прострочка', 'late', 'r']],
+      empty: 'Клієнтів ще немає. Додайте першого кнопкою «Додати клієнта».',
+      onUpdate: (list) => {
+        const ids = new Set(list.map((c) => c.id)), od = debtors.filter((r) => ids.has(r.client_id));
+        sums.replaceChildren(...summary([
+          ['До сплати', moneyShort(list.reduce((s, c) => s + c.remaining_total, 0))],
+          overdueItem(sumRest(od), od.length),
+          ['Клієнтів', String(list.length), 'd']]));
+      },
       row: (c) => {
         const days = late.get(c.id);
         return h('li', null,
-          avatar(c.name),
-          h('div', { class: 'cell-main' },
-            h('a', { class: 'stretch name', href: `#/clients/${c.id}` }, c.name),
-            h('span', { class: 'sub m' }, [c.phone, isOwner && c.manager_name].filter(Boolean).join(' · ') || '—')),
-          h('span', { class: 'd muted num' }, c.phone || '—'),
-          isOwner && h('span', { class: 'd' }, c.manager_name || '—'),
-          h('span', { class: 'd r num muted' }, String(c.invoices_count)),
-          h('div', { class: 'cell-end' },
-            h('span', { class: 'amt num' + (c.remaining_total ? '' : ' zero') }, money(c.remaining_total)),
-            days ? h('span', { class: 'sub late-sub ' + sevClass(days) }, `прострочено ${daysWord(days)}`)
-              : h('span', { class: 'sub m' }, `${c.invoices_count} ${invWord(c.invoices_count)}`)));
+          h('a', { class: 'stretch', href: `#/clients/${c.id}` }, c.name),
+          h('span', { class: 'd muted' }, c.phone || '—'),
+          isOwner && h('span', { class: 'd muted' }, c.manager_name || '—'),
+          h('span', { class: 'd r muted' }, String(c.invoices_count)),
+          h('span', { class: 'cell-end r' }, h('span', { class: 'amt' + (c.remaining_total ? '' : ' zero') }, money(c.remaining_total))),
+          h('span', { class: 'd r late' }, days ? daysWord(days) : ''),
+          h('span', { class: 'm' }, [c.phone, isOwner && c.manager_name].filter(Boolean).join(' · ') || 'Телефон не вказано'),
+          h('span', { class: 'm r' + (days ? ' sev' : '') }, days ? daysWord(days) : `${c.invoices_count} ${invWord(c.invoices_count)}`));
       },
     }));
 }
 
-// One invoice row for both the Рахунки screen ({client, mgr}) and the client page ({prog}).
-function invoiceRow({ client, mgr, prog }) {
+// One invoice row for the Рахунки screen ({client, mgr}) and the client page.
+function invoiceRow({ client, mgr } = {}) {
   return (i) => {
-    const [rel, relCls] = dueInfo(i);
+    const [rel, relCls] = dueInfo(i), href = `#/invoices/${i.id}`;
     return h('li', null,
-      h('div', { class: 'a-num' },
-        h('a', { class: 'stretch name', href: `#/invoices/${i.id}` }, `Рахунок №${i.id}`),
-        client && h('span', { class: 'sub m' }, [i.client_name, mgr && i.manager_name].filter(Boolean).join(' · ')),
-        h('span', { class: 'sub num' + (client ? ' d' : '') }, `від ${fmtDate(i.created_at)}`)),
-      client && h('span', { class: 'd name' }, i.client_name),
-      mgr && h('span', { class: 'd', 'data-label': 'Менеджер' }, i.manager_name),
-      h('div', { class: 'a-st' }, chip(i.status)),
-      h('div', { class: 'a-due' }, h('span', { class: 'num' + (relCls === 'late' ? ' late' : '') }, fmtDate(i.due_date)), rel && h('span', { class: 'sub ' + relCls }, rel)),
-      prog && h('div', { class: 'a-prog' }, progress(i.paid, i.amount, i.status), h('span', { class: 'sub num' }, `${money(i.paid)} з ${money(i.amount)}`)),
-      h('span', { class: 'a-amt d r num muted' }, money(i.amount)),
-      h('div', { class: 'a-rem r' },
-        h('span', { class: 'amt num' + (i.remaining && i.status !== 'refund' ? '' : ' zero') }, money(i.remaining)),
-        !prog && i.paid > 0 && i.remaining > 0 && h('span', { class: 'sub num' }, `з ${money(i.amount)}`)));
+      client && h('span', { class: 'd muted' }, `№${i.id}`),
+      client
+        ? h('a', { class: 'stretch', href, 'aria-label': `Рахунок №${i.id}, ${i.client_name}` }, i.client_name)
+        : h('a', { class: 'stretch', href }, `Рахунок №${i.id}`),
+      mgr && h('span', { class: 'd muted' }, i.manager_name),
+      h('span', { class: 'd' }, chip(i.status)),
+      h('span', { class: 'd' }, h('span', { class: 'muted' }, fmtDate(i.due_date)), rel && ' ', rel && relCls && h('span', { class: relCls }, relCls === 'late' ? rel : rel.replace('строк ', ''))),
+      h('span', { class: 'd r muted' }, money(i.amount)),
+      h('span', { class: 'a-rem r' }, h('span', { class: 'amt' + (isOpen(i) ? '' : ' zero') }, money(i.remaining)),
+        i.status === 'partial' && progress(i.paid, i.amount, i.status)),
+      h('span', { class: 'm' }, chip(i.status), client && ` · №${i.id}`, mgr && ` · ${i.manager_name}`),
+      h('span', { class: 'm r' }, relCls ? h('span', { class: relCls }, rel) : isOpen(i) ? `до ${fmtDate(i.due_date)}` : `з ${money(i.amount)}`));
   };
 }
 
 async function viewInvoices() {
   const isOwner = me.role === 'owner';
   const [invoices, mgrs] = await Promise.all([api('GET', '/invoices'), isOwner ? managers() : null]);
+  const sums = h('p', { class: 'kpis' });
   page(
     header('Рахунки', {
       note: roleNote(),
-      actions: h('button', { type: 'button', class: 'btn primary', 'data-act': 'add-invoice', onclick: () => openInvoiceSheet() }, icon('plus'), 'Виставити рахунок'),
+      action: h('button', { type: 'button', class: 'btn primary', 'data-act': 'add-invoice', onclick: () => openInvoiceSheet() }, 'Виставити рахунок'),
     }),
+    sums,
     listEngine({
       label: 'Список рахунків',
       items: invoices,
       search: (i) => `№${i.id} ${i.client_name}`,
       searchPh: 'Пошук: клієнт або №',
-      filters: [statusFilter, { key: 'late', type: 'toggle', label: 'Лише прострочені', test: isOverdue }, isOwner && mgrFilter(mgrs)],
+      filters: [statusFilter, { key: 'late', type: 'toggle', label: 'Лише прострочені', test: isOverdue, more: true }, isOwner && { ...mgrFilter(mgrs), more: true }],
       sorts: { ...invSorts, client: ['Клієнт', (i) => i.client_name, 'text'] },
       sort: 'id:desc',
       cls: 'dt-invs' + (isOwner ? ' own' : ''),
-      cols: [['Рахунок', 'id'], ['Клієнт', 'client'], isOwner && ['Менеджер'], ['Статус', 'status'], ['Строк', 'due'], ['Сума', 'amount', 'r'], ['Залишок', 'remaining', 'r']],
-      empty: ['Рахунків ще немає. Виставте перший кнопкою «Виставити рахунок».', 'file'],
+      cols: [['№', 'id'], ['Клієнт', 'client'], isOwner && ['Менеджер'], ['Статус', 'status'], ['Строк', 'due'], ['Сума', 'amount', 'r'], ['Залишок', 'remaining', 'r']],
+      empty: 'Рахунків ще немає. Виставте перший кнопкою «Виставити рахунок».',
+      onUpdate: (list) => {
+        const od = list.filter(isOverdue);
+        sums.replaceChildren(...summary([['До сплати', moneyShort(sumRest(list.filter(isOpen)))], overdueItem(sumRest(od), od.length), ['Рахунків', String(list.length), 'd']]));
+      },
       row: invoiceRow({ client: true, mgr: isOwner }),
     }));
 }
+
+const facts = (rows) => h('dl', { class: 'facts' }, rows.map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v))));
 
 // The one thing to do next on a client, in plain words.
 function nextStep(invoices) {
@@ -656,9 +675,7 @@ async function viewClient(id) {
   const live = invoices.filter((i) => i.status !== 'refund');
   const remaining = live.reduce((s, i) => s + i.remaining, 0);
   const paid = live.reduce((s, i) => s + i.paid, 0);
-  const withRest = live.filter((i) => i.remaining > 0).length;
   const lateList = invoices.filter(isOverdue);
-  const lateSum = lateList.reduce((s, i) => s + i.remaining, 0);
 
   // Owner can reassign the client to another manager.
   const openReassign = () => {
@@ -677,21 +694,17 @@ async function viewClient(id) {
   page(
     header(client.name, {
       crumbs: [[crumbHref('/clients'), 'Клієнти']],
-      lead: avatar(client.name, 'lg'),
-      sub: h('span', { class: 'meta' },
-        client.phone ? h('a', { href: telHref(client.phone), class: 'tel', title: `Подзвонити ${client.phone}` }, icon('phone'), client.phone) : h('span', null, 'Телефон не вказано'),
-        h('span', null, `Менеджер: ${client.manager_name || '—'}`)),
-      actions: [
-        isOwner && h('button', { type: 'button', class: 'btn secondary', onclick: openReassign }, 'Змінити менеджера'),
-        h('button', { type: 'button', class: 'btn primary', 'data-act': 'add-invoice', onclick: () => openInvoiceSheet(client) }, icon('plus'), 'Виставити рахунок'),
-      ],
+      action: h('button', { type: 'button', class: 'btn primary', 'data-act': 'add-invoice', onclick: () => openInvoiceSheet(client) }, 'Виставити рахунок'),
     }),
-    h('p', { class: 'next ' + tone }, icon(tone === 'bad' ? 'alert' : tone === 'ok' ? 'check' : 'info'),
-      h('span', null, h('strong', null, 'Що далі: '), text, invId && ' ', invId && h('a', { href: `#/invoices/${invId}` }, `Відкрити №${invId}`))),
-    h('div', { class: 'kpis' },
-      kpi('До сплати', moneyBig(remaining), `${withRest} ${invWord(withRest)} із залишком`),
-      kpi('Прострочено', moneyBig(lateSum), lateList.length ? `${lateList.length} ${invWord(lateList.length)}` : 'Усе вчасно', lateList.length ? 'bad' : ''),
-      kpi('Сплачено', moneyBig(paid), `${invoices.length} ${invWord(invoices.length)} усього`)),
+    h('section', { class: 'card cl-sum', 'aria-label': 'Підсумок клієнта' },
+      h('div', null, h('span', { class: 'big-l' }, 'До сплати'), h('span', { class: 'big' + (remaining ? '' : ' zero') }, money(remaining))),
+      facts([
+        ['Прострочено', lateList.length ? h('span', { class: 'late' }, `${money(sumRest(lateList))} (${lateList.length})`) : 'немає'],
+        ['Телефон', client.phone ? h('a', { href: telHref(client.phone), title: `Подзвонити ${client.phone}` }, client.phone) : '—'],
+        ['Сплачено', money(paid)],
+        ['Менеджер', [client.manager_name || '—', isOwner && h('button', { type: 'button', class: 'link', 'aria-label': 'Змінити менеджера', onclick: openReassign }, 'Змінити')]],
+      ]),
+      h('p', { class: 'next ' + tone }, text, invId && ' ', invId && h('a', { href: `#/invoices/${invId}` }, `Відкрити №${invId}`))),
     listEngine({
       label: 'Рахунки клієнта',
       title: 'Рахунки',
@@ -700,15 +713,16 @@ async function viewClient(id) {
       sorts: invSorts,
       sort: 'id:desc',
       cls: 'dt-inv',
-      cols: [['Рахунок', 'id'], ['Статус', 'status'], ['Строк', 'due'], ['Оплата'], ['Сума', 'amount', 'r'], ['Залишок', 'remaining', 'r']],
-      empty: ['Рахунків ще немає. Виставте перший кнопкою «Виставити рахунок».', 'file'],
-      row: invoiceRow({ prog: true }),
+      cols: [['Рахунок', 'id'], ['Статус', 'status'], ['Строк', 'due'], ['Сума', 'amount', 'r'], ['Залишок', 'remaining', 'r']],
+      empty: 'Рахунків ще немає. Виставте перший кнопкою «Виставити рахунок».',
+      onUpdate: () => {},
+      row: invoiceRow(),
     }));
 }
 
 function statusLegend() {
   return h('details', { class: 'legend' },
-    h('summary', null, icon('info'), 'Що означають статуси'),
+    h('summary', null, 'Що означають статуси'),
     h('dl', null, STATUS_ORDER.map((s) => h('div', null, h('dt', null, chip(s)), h('dd', null, STATUS_HELP[s])))));
 }
 
@@ -730,19 +744,18 @@ async function viewInvoice(id) {
     else why.push('«Повернення» ставить лише власник.');
   }
   const choices = options.filter((s) => s !== inv.status);
-  const statusCard = h('section', { class: 'card st-card' },
+  const statusCard = h('section', { class: 'st-card' },
     h('h2', null, 'Статус'),
-    h('div', { class: 'st-now' }, chip(inv.status), h('p', { class: 'muted' }, STATUS_HELP[inv.status])),
     choices.length > 0 && form({ id: 'status-form', class: 'stack' }, [
-      field('Змінити на', h('select', { name: 'status' }, choices.map((s) => h('option', { value: s }, STATUS[s][0])))),
+      field('Змінити на', h('select', { name: 'status' }, choices.map((s) => h('option', { value: s }, STATUS[s])))),
     ], 'Зберегти статус', async (fd) => {
       const s = fd.get('status');
       if (s === 'refund' && !(await confirmDialog('Позначити як повернення?', 'Рахунок зникне зі списку боржників, оплати на нього більше не прийматимуться.', 'Так, повернення'))) return;
       await api('PATCH', `/invoices/${inv.id}`, { status: s });
-      toast(`Статус змінено на «${STATUS[s][0]}»`);
+      toast(`Статус змінено на «${STATUS[s]}»`);
       route();
     }, 'secondary'),
-    why.map((t) => h('p', { class: 'why' }, icon('info'), t)),
+    why.map((t) => h('p', { class: 'why' }, t)),
     statusLegend());
 
   let payCard;
@@ -755,7 +768,7 @@ async function viewInvoice(id) {
         onclick: () => { mf.input.value = (inv.remaining / 100).toFixed(2).replace('.', ','); mf.check(); mf.input.focus(); },
       }, 'Уся сума'),
     });
-    payCard = h('section', { class: 'card' },
+    payCard = h('section', null,
       h('h2', null, 'Внести оплату'),
       form({ id: 'pay-form', class: 'stack' }, [
         mf.el,
@@ -772,9 +785,9 @@ async function viewInvoice(id) {
         if (next) next.focus();
       }));
   } else {
-    payCard = h('section', { class: 'card note' }, inv.status === 'refund'
-      ? h('p', null, icon('info'), 'Рахунок у статусі «Повернення». Оплати на нього не приймаються.')
-      : h('p', null, icon('check'), 'Рахунок оплачено повністю.'));
+    payCard = h('section', null, h('p', { class: 'muted' }, inv.status === 'refund'
+      ? 'Рахунок у статусі «Повернення». Оплати на нього не приймаються.'
+      : 'Рахунок оплачено повністю.'));
   }
 
   const [rel, relCls] = dueInfo(inv);
@@ -786,24 +799,22 @@ async function viewInvoice(id) {
     h('div', { class: 'inv-grid' },
       h('section', { class: 'card inv-sum', 'aria-label': 'Підсумок рахунку' },
         h('div', { class: 'inv-top' }, chip(inv.status),
-          h('span', { class: relCls === 'late' ? 'late' : 'muted' }, `Строк ${fmtDate(inv.due_date)}${rel ? ' · ' + rel : ''}`)),
-        h('span', { class: 'kpi-label' }, 'Залишок'),
-        moneyBig(inv.remaining, { id: 'remaining', tabindex: '-1', class: 'money big' + (inv.remaining ? '' : ' zero') }),
+          h('span', { class: relCls || 'muted' }, relCls === 'late' ? `Прострочено на ${rel}` : rel)),
+        h('span', { class: 'big-l' }, 'Залишок'),
+        h('span', { id: 'remaining', tabindex: '-1', class: 'big' + (inv.remaining ? '' : ' zero') }, money(inv.remaining)),
         progress(inv.paid, inv.amount, inv.status),
-        h('p', { class: 'prog-legend num' }, h('span', null, `Сплачено ${money(inv.paid)}`), h('span', null, `${pct}% з ${money(inv.amount)}`)),
-        h('dl', { class: 'facts' },
-          h('div', null, h('dt', null, 'Клієнт'), h('dd', null, h('a', { href: `#/clients/${inv.client_id}` }, inv.client_name))),
-          h('div', null, h('dt', null, 'Менеджер'), h('dd', null, inv.manager_name || '—')),
-          h('div', null, h('dt', null, 'Сума'), h('dd', { class: 'num' }, money(inv.amount))),
-          h('div', null, h('dt', null, 'Виставлено'), h('dd', { class: 'num' }, fmtDate(inv.created_at))))),
-      h('div', { class: 'inv-side' }, payCard, statusCard),
+        h('p', { class: 'prog-legend' }, `Сплачено ${money(inv.paid)} з ${money(inv.amount)} (${pct}%)`),
+        facts([
+          ['Клієнт', h('a', { href: `#/clients/${inv.client_id}` }, inv.client_name)],
+          ['Строк', fmtDate(inv.due_date)],
+          ['Менеджер', inv.manager_name || '—'],
+          ['Виставлено', fmtDate(inv.created_at)],
+        ])),
+      h('div', { class: 'card inv-side' }, payCard, statusCard),
       h('section', { class: 'card inv-hist' },
         h('h2', null, 'Історія оплат'),
         payments.length
-          ? h('ul', { class: 'tl pays' }, payments.map((p) => h('li', null,
-              h('span', { class: 'tl-dot', 'aria-hidden': 'true' }),
-              h('span', { class: 'tl-body' }, h('strong', { class: 'num' }, money(p.amount)), h('span', { class: 'sub' }, 'Оплата')),
-              h('span', { class: 'num muted' }, fmtDate(p.paid_at)))))
+          ? h('ul', { class: 'pays' }, payments.map((p) => h('li', null, h('span', { class: 'muted' }, fmtDate(p.paid_at)), h('span', { class: 'amt' }, money(p.amount)))))
           : h('p', { class: 'muted' }, 'Оплат ще не було.'))));
 }
 
@@ -812,12 +823,12 @@ async function viewDebtors() {
   // Phones are not in the debtors payload: one /api/clients call, mapped by client_id.
   const [rows, mgrs, clients] = await Promise.all([api('GET', '/debtors'), isOwner ? managers() : null, api('GET', '/clients')]);
   const phones = new Map(clients.map((c) => [c.id, c.phone]));
-  const kpis = h('div', { class: 'kpis' });
+  const sums = h('p', { class: 'kpis' });
   const bucket = { '1-7': (d) => d <= 7, '8-30': (d) => d > 7 && d <= 30, '30+': (d) => d > 30 };
 
   page(
-    header('Хто не оплатив', { sub: 'Прострочені рахунки із залишком.', note: roleNote() }),
-    kpis,
+    header('Хто не оплатив', { note: roleNote() }),
+    sums,
     listEngine({
       label: 'Боржники',
       items: rows,
@@ -835,33 +846,28 @@ async function viewDebtors() {
       },
       sort: 'days:desc',
       cls: 'dt-debt' + (isOwner ? ' own' : ''),
-      cols: [['Клієнт', 'client'], isOwner && ['Менеджер'], ['Строк', 'due'], ['Прострочка', 'days'], ['Залишок', 'remaining', 'r'], ['', null]],
-      empty: ['Усі розрахувались. Боржників немає.', 'check'],
+      cols: [['Клієнт', 'client'], ['Рахунок'], isOwner && ['Менеджер'], ['Строк', 'due'], ['Прострочка', 'days', 'r'], ['Залишок', 'remaining', 'r'], ['Телефон']],
+      empty: 'Усі розрахувались. Боржників немає.',
       onUpdate: (list) => {
-        const worst = list.reduce((w, r) => (!w || r.days_overdue > w.days_overdue ? r : w), null);
-        kpis.replaceChildren(
-          kpi('Боржників', String(new Set(list.map((r) => r.client_id)).size), `${list.length} ${invWord(list.length)}`),
-          kpi('Сума боргу', moneyBig(list.reduce((s, r) => s + r.remaining, 0)), list.length < rows.length ? 'за обраними фільтрами' : 'усі прострочені', list.length ? 'bad' : ''),
-          kpi('Найдовша прострочка', worst ? daysWord(worst.days_overdue) : '—', worst ? worst.client_name : 'Немає', worst ? sevClass(worst.days_overdue) : ''));
+        const worst = Math.max(0, ...list.map((r) => r.days_overdue));
+        sums.replaceChildren(...summary([
+          ['Боржників', String(new Set(list.map((r) => r.client_id)).size)],
+          ['Борг', moneyShort(sumRest(list)), list.length ? 'bad' : ''],
+          ...(worst ? [['Найдовше', daysWord(worst), 'd']] : [])]));
       },
       row: (r) => {
-        const sev = sevClass(r.days_overdue);
-        const bar = h('span', { class: 'sevbar ' + sev, 'aria-hidden': 'true' }, h('span'));
-        bar.firstChild.style.width = Math.max(6, Math.min(100, (r.days_overdue / 60) * 100)) + '%';
         const phone = phones.get(r.client_id);
         return h('li', null,
-          h('div', { class: 'b-cl' },
-            h('a', { class: 'stretch name', href: `#/invoices/${r.invoice_id}` }, r.client_name),
-            h('span', { class: 'sub num' }, `Рахунок №${r.invoice_id}`, h('span', { class: 'm' }, ` · строк\u00a0${fmtDate(r.due_date)}`), isOwner && h('span', { class: 'm' }, ` · ${r.manager_name}`))),
-          isOwner && h('span', { class: 'd', 'data-label': 'Менеджер' }, r.manager_name),
-          h('span', { class: 'd num muted' }, fmtDate(r.due_date)),
-          h('div', { class: 'b-sev' }, h('span', { class: 'sev ' + sev }, `прострочено ${daysWord(r.days_overdue)}`), bar),
-          h('div', { class: 'b-rem r' }, h('span', { class: 'amt num' }, money(r.remaining)),
-            r.paid ? h('span', { class: 'sub num' }, `з ${money(r.amount)}`) : null),
-          h('div', { class: 'b-call' }, phone
-            ? h('a', { class: 'btn call', href: telHref(phone), title: `Подзвонити ${phone}`, 'aria-label': `Подзвонити: ${r.client_name}, ${phone}` },
-                icon('phone'), h('span', null, 'Подзвонити'))
-            : h('span', { class: 'muted sub' }, 'Телефон не вказано')));
+          h('a', { class: 'stretch', href: `#/invoices/${r.invoice_id}`, 'aria-label': `${r.client_name}, рахунок №${r.invoice_id}` }, r.client_name),
+          h('span', { class: 'd muted' }, `№${r.invoice_id}`),
+          isOwner && h('span', { class: 'd muted', 'data-label': 'Менеджер' }, r.manager_name),
+          h('span', { class: 'd muted' }, fmtDate(r.due_date)),
+          h('span', { class: 'd r sev' }, daysWord(r.days_overdue)),
+          h('span', { class: 'b-rem r' }, h('span', { class: 'amt' }, money(r.remaining))),
+          h('span', { class: 'm' }, [`№${r.invoice_id}`, isOwner && r.manager_name, `до ${fmtDate(r.due_date)}`].filter(Boolean).join(' · ')),
+          h('span', { class: 'm r sev' }, daysWord(r.days_overdue)),
+          h('span', { class: 'b-call' }, phone && h('a', { class: 'btn call', href: telHref(phone), title: `Подзвонити ${phone}`, 'aria-label': `Подзвонити: ${r.client_name}, ${phone}` },
+            icon('phone'), h('span', null, phone))));
       },
     }));
 }
@@ -869,7 +875,6 @@ async function viewDebtors() {
 function skeleton() {
   return h('div', { class: 'skel', 'aria-hidden': 'true' },
     h('span', { class: 'sk w30' }),
-    h('div', { class: 'kpis' }, [1, 2, 3].map(() => h('span', { class: 'sk kpi-sk' }))),
     h('span', { class: 'sk block' }));
 }
 
@@ -914,7 +919,6 @@ function start() {
   document.getElementById('bar').hidden = false;
   document.body.classList.add('authed');
   document.getElementById('who-name').textContent = me.name;
-  document.getElementById('who-av').textContent = initials(me.name);
   document.getElementById('who-role').textContent = me.role === 'owner' ? 'власник' : 'менеджер';
   route();
 }
