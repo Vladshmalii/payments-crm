@@ -2,7 +2,8 @@ const http = require('node:http'), fs = require('node:fs'), path = require('node
 const { DatabaseSync } = require('node:sqlite');
 
 const PORT = process.env.PORT ?? 3000;
-const PUB = path.resolve(__dirname, 'public');
+const DIST = path.join(__dirname, 'web', 'dist');
+const PUB = path.resolve(process.env.STATIC_DIR || (fs.existsSync(DIST) ? DIST : path.join(__dirname, 'public')));
 const db = new DatabaseSync(process.env.DB_PATH || './data.db');
 db.exec(`
 PRAGMA foreign_keys=ON;

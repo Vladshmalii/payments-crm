@@ -4,3 +4,5 @@ data.db*
 node_modules/
 *.log
 *.err
+web/node_modules/
+web/dist/
