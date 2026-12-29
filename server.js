@@ -259,4 +259,4 @@ http.createServer(async (req, res) => {
     if (!(e instanceof HttpError)) { console.error(e); try { db.exec('ROLLBACK'); } catch {} }
     if (!res.headersSent) send(res, e.status || 500, { error: e instanceof HttpError ? e.message : 'Внутрішня помилка сервера' }, e.status === 413 ? { Connection: 'close' } : {});
   }
-}).listen(PORT, function () { console.log(`listening ${this.address().port}`); });
+}).listen(PORT, '0.0.0.0', function () { console.log(`listening ${this.address().port}`); });
