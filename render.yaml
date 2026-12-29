@@ -4,7 +4,7 @@ services:
     name: mini-crm
     runtime: docker
     plan: free
-    healthCheckPath: /api/me
+    healthCheckPath: /
     envVars:
       - key: DB_PATH
         value: /data/data.db
