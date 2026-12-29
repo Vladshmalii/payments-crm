@@ -6,3 +6,4 @@ node_modules/
 *.err
 web/node_modules/
 web/dist/
+SUBMISSION.md
